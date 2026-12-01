@@ -7,7 +7,7 @@ KalutX adds one command to the bundled Codex CLI. `kalutx review-mr` runs a poli
 Use Node.js 22.15 or newer. Install the CLI from the [public release](https://github.com/Kalut-AI/KalutX/releases). The package installs the pinned upstream Codex for your platform.
 
 ```sh
-npm install --global https://github.com/Kalut-AI/KalutX/releases/download/v1.0.0/kalutx-1.0.0.tgz
+npm install --global https://github.com/Kalut-AI/KalutX/releases/download/v1.0.1/kalutx-1.0.1.tgz
 kalutx --version
 kalutx review-mr --help
 ```
@@ -40,7 +40,7 @@ For GitLab, include the [GitLab CI template](../templates/kalutx-review.yml) in 
 
 ```yaml
 include:
-  - remote: 'https://raw.githubusercontent.com/Kalut-AI/KalutX/v1.0.0/templates/kalutx-review.yml'
+  - remote: 'https://raw.githubusercontent.com/Kalut-AI/KalutX/v1.0.1/templates/kalutx-review.yml'
 ```
 
 The workflows run for trusted same-project branches with CI secrets. For external contributions use a trusted integration pipeline that controls the workflow and credentials. The reviewed branch supplies source data only. Repositories can follow the GitHub `v1` channel or pin the workflow to a release commit. Make the CI check required in the repository to block merges when it reports changes requested.

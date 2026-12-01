@@ -10,7 +10,7 @@ kalutx-review:
       set -eu
       cli_dir="$(mktemp -d)"
       trap 'rm -rf "$cli_dir"' EXIT
-      (cd "$cli_dir" && npm install --prefix "$cli_dir" --ignore-scripts --no-audit --no-fund https://github.com/Kalut-AI/KalutX/releases/download/v1.0.0/kalutx-1.0.0.tgz)
+      (cd "$cli_dir" && npm install --prefix "$cli_dir" --ignore-scripts --no-audit --no-fund https://github.com/Kalut-AI/KalutX/releases/download/v1.0.1/kalutx-1.0.1.tgz)
       if [ -n "${GITLAB_TOKEN:-}" ]; then
         "$cli_dir/node_modules/.bin/kalutx" review-mr
       else

@@ -2,17 +2,37 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import { once } from 'node:events';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { ensure, run, validate, ReviewError } from './common.mjs';
 
 // Feed committed git objects directly into a Docker volume. This also works with a remote
 // Docker daemon and never exposes the supervisor's files, socket or secrets to agents.
-async function fillVolume(image, volume, head) {
-  const git = spawn('git', ['archive', '--format=tar', head], { stdio: ['ignore','pipe','ignore'] });
+export async function archiveSnapshot(head, destination, signal) {
+  const dir = await mkdtemp(join(tmpdir(), 'kalutx-git-'));
+  try {
+    const objects = (await run('git',['rev-parse','--path-format=absolute','--git-path','objects'])).text.trim();
+    const format = (await run('git',['rev-parse','--show-object-format'])).text.trim();
+    await run('git',['init','--bare','--quiet','--object-format=' + format,dir]);
+    // Release archives may omit or substitute tracked files. Review the actual committed bytes.
+    await writeFile(join(dir,'info','attributes'), '* -export-ignore -export-subst\n');
+    const git = spawn('git', ['--git-dir',dir,'archive','--format=tar',head], {
+      env:{ ...process.env, GIT_ALTERNATE_OBJECT_DIRECTORIES:objects }, signal, stdio:['ignore','pipe','ignore'],
+    });
+    try {
+      const [exit] = await Promise.all([once(git,'close'),pipeline(git.stdout,destination,{signal})]);
+      ensure(exit[0] === 0, 'Could not archive the head checkout.');
+    } finally { git.kill(); }
+  } finally { await rm(dir,{recursive:true,force:true}); }
+}
+async function fillVolume(image, volume, head, signal) {
   const docker = spawn('docker', ['run','--rm','-i','--network=none','-v',volume + ':/snapshot',
     '--entrypoint','tar',image,'-x','--no-same-owner','-C','/snapshot'], { stdio: ['pipe','ignore','ignore'] });
-  const wait = child => once(child, 'close').then(([code]) => ensure(code === 0, 'Could not stage the head checkout.'));
-  try { await Promise.all([wait(git), wait(docker), pipeline(git.stdout, docker.stdin)]); }
-  finally { git.kill(); docker.kill(); }
+  try {
+    const [exit] = await Promise.all([once(docker,'close'),archiveSnapshot(head,docker.stdin,signal)]);
+    ensure(exit[0] === 0, 'Could not stage the head checkout.');
+  } finally { docker.kill(); }
 }
 
 export async function workers(image, head, agents, signal) {
@@ -24,7 +44,7 @@ export async function workers(image, head, agents, signal) {
     await Promise.all([...active].map(name => run('docker',['rm','-f',name],{allowFailure:true})));
     await run('docker',['volume','rm',volume],{allowFailure:true});
   };
-  try { await fillVolume(image, volume, head); } catch (error) { await clean(); throw error; }
+  try { await fillVolume(image, volume, head, signal); } catch (error) { await clean(); throw error; }
   return {
     clean,
     async agent(role, context, schema) {
