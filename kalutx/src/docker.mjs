@@ -1,0 +1,59 @@
+import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { pipeline } from 'node:stream/promises';
+import { once } from 'node:events';
+import { ensure, run, validate, ReviewError } from './common.mjs';
+
+// Feed committed git objects directly into a Docker volume. This also works with a remote
+// Docker daemon and never exposes the supervisor's files, socket or secrets to agents.
+async function fillVolume(image, volume, head) {
+  const git = spawn('git', ['archive', '--format=tar', head], { stdio: ['ignore','pipe','ignore'] });
+  const docker = spawn('docker', ['run','--rm','-i','--network=none','-v',volume + ':/snapshot',
+    '--entrypoint','tar',image,'-x','--no-same-owner','-C','/snapshot'], { stdio: ['pipe','ignore','ignore'] });
+  const wait = child => once(child, 'close').then(([code]) => ensure(code === 0, 'Could not stage the head checkout.'));
+  try { await Promise.all([wait(git), wait(docker), pipeline(git.stdout, docker.stdin)]); }
+  finally { git.kill(); docker.kill(); }
+}
+
+export async function workers(image, head, agents, signal) {
+  const id = randomUUID();
+  const volume = 'kalutx-src-' + id;
+  await run('docker', ['volume','create',volume]);
+  const active = new Set();
+  const clean = async () => {
+    await Promise.all([...active].map(name => run('docker',['rm','-f',name],{allowFailure:true})));
+    await run('docker',['volume','rm',volume],{allowFailure:true});
+  };
+  try { await fillVolume(image, volume, head); } catch (error) { await clean(); throw error; }
+  return {
+    clean,
+    async agent(role, context, schema) {
+      const profile = agents[role];
+      const env = { ...process.env };
+      const provider = profile.codex.model_providers?.[profile.codex.model_provider];
+      const key = provider?.env_key || 'OPENAI_API_KEY';
+      ensure(/^[A-Za-z_][A-Za-z_0-9]*$/.test(key) && !['KALUT_PROJECT_SECRET','GITHUB_TOKEN','GITLAB_TOKEN'].includes(key),
+        'Set a dedicated model provider credential.');
+      env[key] ||= env.MODEL_API_KEY;
+      ensure(env[key] || provider && !provider.env_key, 'Model provider credential is missing.');
+      const name = 'kalutx-' + role + '-' + randomUUID();
+      const args = ['run','--rm','--init','-i','--name',name,'--read-only','--cap-drop=ALL',
+        '--security-opt=no-new-privileges','--user','1000:1000','--tmpfs','/tmp:rw,exec,nosuid,size=384m,mode=1777',
+        '--mount','type=volume,src=' + volume + ',dst=/snapshot,readonly','-e',key,
+        '--entrypoint','node',image,'/opt/kalutx/src/worker.mjs'];
+      active.add(name);
+      try {
+        const input = JSON.stringify({ ...profile, schema, context });
+        const timeout = AbortSignal.timeout(8 * 60 * 1000);
+        const response = await run('docker',args,{ input, env, signal: AbortSignal.any([signal,timeout]) });
+        return validate(schema, JSON.parse(response.text), role);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        throw new ReviewError(role + ' did not return a valid review. Check provider, model, container and timeout.');
+      } finally {
+        await run('docker',['rm','-f',name],{allowFailure:true});
+        active.delete(name);
+      }
+    },
+  };
+}

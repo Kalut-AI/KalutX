@@ -1,0 +1,84 @@
+name: KalutX verify and release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+        description: Publish the verified CLI and Linux worker image
+  pull_request:
+    paths:
+      - 'kalutx/**'
+      - '.github/workflows/kalutx-*.yml'
+      - 'templates/kalutx-review.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify upstream and CLI
+        working-directory: kalutx
+        run: |
+          git fetch --depth=1 https://github.com/openai/codex.git "$(node -p "require('./upstream.json').commit")"
+          sh check-upstream.sh
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npm pack
+      - name: Exercise isolated reviewers with fixture endpoints
+        working-directory: kalutx
+        run: |
+          docker build -t kalutx-tested .
+          node tests/container-pilot.mjs kalutx-tested
+      - name: Save verified artifacts
+        if: inputs.publish
+        working-directory: kalutx
+        run: docker save kalutx-tested | gzip -1 > worker-amd64.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: inputs.publish
+        with:
+          name: kalutx-verified
+          compression-level: 0
+          path: |
+            kalutx/*.tgz
+            kalutx/worker-amd64.tar.gz
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == 'kalutx'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalutx-verified
+          path: dist
+      - name: Publish the tested artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version="$(node -p "require('./kalutx/package.json').version")"
+          image="ghcr.io/kalut-ai/kalutx"
+          docker load -i dist/worker-amd64.tar.gz
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag kalutx-tested "$image:$version"
+          docker push "$image:$version"
+          ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$version")"
+          id="$(docker inspect --format '{{.Id}}' kalutx-tested)"
+          checksum="$(sha256sum dist/worker-amd64.tar.gz | cut -d ' ' -f 1)"
+          jq -n --arg reference "$ref" --arg id "$id" --arg sha256 "$checksum" '{reference:$reference,id:$id,sha256:$sha256}' > dist/image.json
+          upstream="$(jq -r .tag kalutx/upstream.json)"
+          gh release create "v$version" --target "$GITHUB_SHA" --title "KalutX $version" --notes "KalutX $version bundles Codex $upstream. Install the CLI tarball with npm. The image manifest identifies the tested Linux x86-64 worker." dist/*
+          git tag -f "v${version%%.*}" "$GITHUB_SHA"
+          git push origin "refs/tags/v${version%%.*}" --force

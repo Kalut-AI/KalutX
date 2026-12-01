@@ -1,0 +1,42 @@
+name: KalutX governed review
+on:
+  workflow_call:
+    secrets:
+      KALUT_PROJECT_SECRET:
+        required: true
+      MODEL_API_KEY:
+        required: true
+    inputs:
+      kalut_mcp_url:
+        type: string
+        required: false
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: kalutx-${{ github.repository }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  review:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install released CLI
+        working-directory: ${{ runner.temp }}
+        run: npm install --prefix "$RUNNER_TEMP/kalutx-cli" --ignore-scripts --no-audit --no-fund https://github.com/Kalut-AI/KalutX/releases/download/v1.0.0/kalutx-1.0.0.tgz
+      - name: Review the pinned change
+        env:
+          KALUT_PROJECT_SECRET: ${{ secrets.KALUT_PROJECT_SECRET }}
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          KALUT_MCP_URL: ${{ inputs.kalut_mcp_url }}
+        run: '"$RUNNER_TEMP/kalutx-cli/node_modules/.bin/kalutx" review-mr'

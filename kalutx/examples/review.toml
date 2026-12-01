@@ -1,0 +1,13 @@
+# Save as .kalutx/review.toml on the target branch. All settings are optional.
+[agents.reviewer1.codex]
+model_provider = "company"
+model = "small-review-model"
+model_reasoning_effort = "low"
+
+[agents.judge]
+instructions_file = ".kalutx/agents/judge.md"
+
+[agents.judge.codex]
+model_provider = "company"
+model = "strong-review-model"
+model_reasoning_effort = "high"

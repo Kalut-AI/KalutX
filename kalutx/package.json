@@ -1,0 +1,19 @@
+{
+  "name": "kalutx",
+  "version": "1.0.0",
+  "description": "Kalut-governed Codex coding and multi-agent branch review",
+  "type": "module",
+  "bin": { "kalutx": "bin/kalutx.mjs" },
+  "engines": { "node": ">=22.15.0" },
+  "scripts": { "test": "node --test tests/*.test.mjs" },
+  "files": ["bin", "src", "agents", "examples", "README.md", "LICENSE", "NOTICE", "upstream.json"],
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/Kalut-AI/KalutX.git", "directory": "kalutx" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@openai/codex": "0.172.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "smol-toml": "1.9.1"
+  }
+}

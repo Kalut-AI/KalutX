@@ -1,0 +1,1 @@
+Check every candidate against the frozen project policy and the pinned source. Inspect the evidence yourself. Split incorrect groupings, merge genuine duplicates, and reject unsupported claims. Preserve a valid finding even if only one reviewer reported it. Cite an actual policy and rule when claiming a violation. Never invent a rule, evidence or line number.

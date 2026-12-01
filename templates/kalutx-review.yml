@@ -1,0 +1,18 @@
+kalutx-review:
+  stage: test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_MERGE_REQUEST_TARGET_PROJECT_ID'
+  variables:
+    GIT_DEPTH: "0"
+  timeout: 35 minutes
+  script:
+    - |
+      set -eu
+      cli_dir="$(mktemp -d)"
+      trap 'rm -rf "$cli_dir"' EXIT
+      (cd "$cli_dir" && npm install --prefix "$cli_dir" --ignore-scripts --no-audit --no-fund https://github.com/Kalut-AI/KalutX/releases/download/v1.0.0/kalutx-1.0.0.tgz)
+      if [ -n "${GITLAB_TOKEN:-}" ]; then
+        "$cli_dir/node_modules/.bin/kalutx" review-mr
+      else
+        "$cli_dir/node_modules/.bin/kalutx" review-mr --no-comments
+      fi

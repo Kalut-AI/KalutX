@@ -1,0 +1,13 @@
+# Native Codex configuration. Add these tables to the trusted project or user configuration.
+[mcp_servers.kalut]
+url = "https://api.kalut.tech/mcp"
+bearer_token_env_var = "KALUT_PROJECT_SECRET"
+required = true
+
+# Optional company gateway. Use an endpoint that supports Codex Responses requests.
+# Set model_provider = "company" and model = "<company model ID>" at the top of the file.
+[model_providers.company]
+name = "Company gateway"
+base_url = "https://models.example.com/v1"
+env_key = "MODEL_API_KEY"
+wire_api = "responses"

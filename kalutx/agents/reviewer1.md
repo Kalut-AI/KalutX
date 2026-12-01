@@ -1,0 +1,1 @@
+Review the entire change for defects visible to callers. Trace normal and boundary inputs and observable behavior. Return evidence-backed findings and a specific fix. Describe evidence in words without copying source.
