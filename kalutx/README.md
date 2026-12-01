@@ -44,13 +44,13 @@ permissions:
   pull-requests: write
 jobs:
   review:
-    uses: Kalut-AI/KalutX/.github/workflows/kalutx-review.yml@v1
+    uses: Kalut-AI/KalutX/.github/workflows/kalutx-review.yml@71443ca80b3f369bbf95a8707bca21d47535aea8
     secrets:
       KALUT_PROJECT_SECRET: ${{ secrets.KALUT_PROJECT_SECRET }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
 ```
 
-For a private deployment, select a dedicated Linux x86-64 runner with Docker, network access to your MCP endpoint and model provider, and access to the KalutX release assets. Give that runner a unique label, such as `kalut-review`. On a workflow revision that declares `runner_label`, add this block to the calling `review` job, alongside `uses` and `secrets`. Omitting `runner_label` selects `ubuntu-latest`.
+For a private deployment, select a dedicated Linux x86-64 runner with Docker, network access to your MCP endpoint and model provider, and access to the KalutX release assets. Give that runner a unique label, such as `kalut-review`. Add this block to the calling `review` job, alongside `uses` and `secrets`. Omitting `runner_label` selects `ubuntu-latest`.
 
 ```yaml
     with:
