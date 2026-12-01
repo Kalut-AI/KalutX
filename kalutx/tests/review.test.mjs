@@ -47,8 +47,65 @@ test('duplicates, singletons and unsupported claims get explicit decisions', asy
   assert.deepEqual(new Set(roles),new Set(['reviewer1','reviewer2','reviewer3','orchestrator','judge']));
 });
 test('dropping any candidate stops the review', async () => {
-  const agent = (name,input) => input.task?.startsWith('Group') ? {groups:[]} : role(name,input);
-  await assert.rejects(orchestrate({agent,policy,diff:'',reference,job,schema}),/every candidate/);
+  let groupCalls = 0;
+  const agent = (name, input) => {
+    if (input.task?.startsWith('Group')) {
+      groupCalls++;
+      return { groups: [] };
+    }
+    assert.match(name, /^reviewer/);
+    return role(name, input);
+  };
+  await assert.rejects(orchestrate({agent,policy,diff:'',reference,job,schema}), /candidate grouping.*after correction/);
+  assert.equal(groupCalls, 2);
+});
+
+test('only the stage with invalid IDs retries, and edited comments keep their public IDs', async () => {
+  const corrections = [];
+  let reviewers = 0;
+  const agent = async (name, input, outputSchema) => {
+    if (name.startsWith('reviewer')) {
+      reviewers++;
+      return role(name, input);
+    }
+    assert.deepEqual(outputSchema.$defs.responseId.enum, input.required_ids);
+    const output = await role(name, input);
+    if (input.correction) {
+      corrections.push(input.correction);
+      if (output.comments) {
+        assert.deepEqual(input.required_ids, ['F1', 'F2']);
+        output.comments.reverse();
+        output.comments.forEach(comment => { comment.title = 'Edited ' + comment.title; });
+      }
+      return output;
+    }
+    if (output.groups) output.groups[0].members = ['1-1', '1-1', 'invented'];
+    if (output.accepted) output.rejected[0].members = [];
+    if (output.comments) output.comments.pop();
+    return output;
+  };
+  const result = await orchestrate({agent,policy,diff:'',reference,job,schema});
+  assert.equal(reviewers, 3);
+  assert.deepEqual(corrections.map(c => [c.missing_ids, c.repeated_ids, c.unknown_id_count, c.empty_group_count]), [
+    [['2-1'], ['1-1'], 1, 0], [['3-1'], [], 0, 1], [['F2'], [], 0, 0],
+  ]);
+  assert.deepEqual(result.findings.map(f => f.title), ['Edited failed save', 'Edited singleton']);
+  for (const finding of result.findings) assert.equal(finding.id, 'KX-' + finding.fingerprint.slice(0, 20));
+});
+
+test('an empty review completes with empty decisions and a summary', async () => {
+  const agent = async (name, input, outputSchema) => {
+    if (name.startsWith('reviewer')) return { findings: [] };
+    assert.deepEqual(input.required_ids, []);
+    assert.equal(outputSchema.$defs.responseId.enum, undefined);
+    assert.equal(input.correction, undefined);
+    if (name === 'judge') return { accepted: [], rejected: [] };
+    if (outputSchema.properties.groups) return { groups: [] };
+    return { text: 'No issues found.', comments: [] };
+  };
+  const result = await orchestrate({agent, policy, diff:'', reference, job, schema});
+  assert.equal(result.summary.status, 'approved');
+  assert.deepEqual(result.findings, []);
 });
 test('prepared secrets excluded and ambiguous writes resolved from a receipt', async () => {
   assert.equal(frozen({...reviewJob,system_prompt:job.correlation_key+'\n'+systemPrompt()}).policy.includes(job.correlation_key),false);

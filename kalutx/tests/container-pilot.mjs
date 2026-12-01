@@ -15,6 +15,14 @@ const dir=await mkdtemp(join(tmpdir(),'kalutx-pilot-'));
 const gateway=execFileSync('docker',['network','inspect','bridge','--format','{{(index .IPAM.Config 0).Gateway}}'],{encoding:'utf8'}).trim();
 const git=(...args)=>execFileSync('git',args,{cwd:dir,encoding:'utf8'}).trim();
 let head, result;
+let groupingCalls = 0;
+const finding = {
+  identity:'output value', title:'Output value changed', description:'The consumer expects the original value.',
+  category:'compatibility', severity:'medium', confidence:0.9, policy_id:1, rule_id:'format',
+  location:{file:'file.txt',start_line:1,end_line:1}, recommendation:'Preserve the expected value.',
+  evidence:['The fixture changes the only stored value.'],
+};
+const members = ['1-1','2-1','3-1'];
 const models=[], tools=[];
 const server=createServer(async(req,res)=>{
   try {
@@ -51,7 +59,20 @@ const server=createServer(async(req,res)=>{
       assert.ok(prompt.includes('Project policy: preserve file format.'));
       models.push(msg.model);
       const props=msg.text.format.schema.properties;
-      const output=props.findings?{findings:[]}:props.groups?{groups:[]}:props.accepted?{accepted:[],rejected:[]}:{text:'No issues found.',comments:[]};
+      let output;
+      if (props.findings) {
+        output = { findings: [finding] };
+      } else if (props.groups) {
+        groupingCalls++;
+        if (groupingCalls === 2) assert.ok(prompt.includes('missing_ids'));
+        output = { groups: [{ members: groupingCalls === 1 ? members.slice(1) : members, reason: 'One root cause.' }] };
+      } else if (props.accepted) {
+        output = { accepted: [{ members, finding }], rejected: [] };
+      } else {
+        assert.ok(prompt.includes('F1'));
+        output = { text: 'One confirmed issue.', comments: [{ id: 'F1', title: finding.title,
+          description: finding.description, recommendation: finding.recommendation }] };
+      }
       const id='resp_'+models.length;
       const events=[{type:'response.created',response:{id}},
         {type:'response.output_item.done',item:{id:'msg_'+models.length,type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(output)}]}},
@@ -79,7 +100,8 @@ try{
     KALUT_MCP_URL:'http://127.0.0.1:'+port+'/mcp',KALUT_PROJECT_SECRET:'fixture-project',MODEL_API_KEY:'fixture-model'}});
   const [code]=await once(child,'exit');
   console.log('MCP calls:',tools,'Model calls:',models);
-  assert.equal(code,0);assert.equal(result.merge_request.commit_sha,head);assert.equal(result.summary.status,'approved');
-  assert.equal(models.filter(m=>m==='fixture-judge').length,1);assert.equal(models.length,6);
+  assert.equal(code,0);assert.equal(result.merge_request.commit_sha,head);assert.equal(result.summary.status,'commented');
+  assert.equal(result.findings.length,1);assert.match(result.findings[0].id,/^KX-[a-f0-9]{20}$/);
+  assert.equal(groupingCalls,2);assert.equal(models.filter(m=>m==='fixture-judge').length,1);assert.equal(models.length,7);
   assert.equal(tools.filter(t=>t==='submit_merge_request_review').length,1);
 }finally{server.closeAllConnections();server.close();await rm(dir,{recursive:true,force:true});}

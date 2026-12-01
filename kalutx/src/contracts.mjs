@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ensure, validate } from './common.mjs';
+import { ensure, ReviewError, validate } from './common.mjs';
 
 const str = { type: 'string' };
 const strings = { type: 'array', items: str };
@@ -15,19 +15,55 @@ const finding = object({
   identity: str,
 });
 export const candidatesSchema = object({ findings: list(finding) });
-export const groupsSchema = object({ groups: list(object({ members: strings, reason: str })) });
-export const verdictSchema = object({
-  accepted: list(object({ members: strings, finding })),
-  rejected: list(object({ members: strings, reason: str })),
+const responseId = { $ref: '#/$defs/responseId' };
+function decisionSchema(properties) {
+  return { ...object(properties), $defs: { responseId: str } };
+}
+export const groupsSchema = decisionSchema({ groups: list(object({ members: list(responseId), reason: str })) });
+export const verdictSchema = decisionSchema({
+  accepted: list(object({ members: list(responseId), finding })),
+  rejected: list(object({ members: list(responseId), reason: str })),
 });
-export const editSchema = object({
-  text: str, comments: list(object({ id: str, title: str, description: str, recommendation: str })),
+export const editSchema = decisionSchema({
+  text: str, comments: list(object({ id: responseId, title: str, description: str, recommendation: str })),
 });
-function partition(groups, ids) {
-  const members = groups.flatMap(group => group.members);
-  ensure(groups.every(group => group.members.length) && members.length === ids.length &&
-    new Set(members).size === ids.length && ids.every(id => members.includes(id)),
-    'Agent decisions did not account for every candidate exactly once.', 'output_validation_failed');
+async function completeDecisions(agent, role, stage, input, schema, requiredIds, readGroups) {
+  const allowed = new Set(requiredIds);
+  const request = { ...input, required_ids: requiredIds };
+  // An enum guides constrained decoding. Larger reviews still use the same exact coverage check.
+  const outputSchema = requiredIds.length > 0 && requiredIds.length <= 250
+    ? { ...schema, $defs: { responseId: { type: 'string', enum: requiredIds } } }
+    : schema;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = validate(schema, await agent(role, request, outputSchema), stage);
+    const groups = readGroups(response);
+    const seen = new Set();
+    const repeated = new Set();
+    let unknown = 0;
+    for (const ids of groups) {
+      for (const id of ids) {
+        if (!allowed.has(id)) unknown++;
+        else if (seen.has(id)) repeated.add(id);
+        else seen.add(id);
+      }
+    }
+    const missing = requiredIds.filter(id => !seen.has(id));
+    const empty = groups.filter(ids => ids.length === 0).length;
+    if (!missing.length && !repeated.size && !unknown && !empty) return response;
+
+    const counts = `${missing.length} missing, ${repeated.size} repeated, ${unknown} unknown, ${empty} empty groups`;
+    if (attempt === 1) {
+      throw new ReviewError(`${stage} did not account for every candidate exactly once after correction (${counts}).`, 'output_validation_failed');
+    }
+    console.warn(`KalutX: retrying ${stage} (${counts}).`);
+    request.correction = {
+      instruction: 'Return the entire corrected answer. Use every required_ids entry exactly once. Omit empty groups. When required_ids is empty return empty decision lists.',
+      missing_ids: missing,
+      repeated_ids: [...repeated],
+      unknown_id_count: unknown,
+      empty_group_count: empty,
+    };
+  }
 }
 export async function orchestrate({ agent, policy, diff, reference, job, schema }) {
   const context = { policy, diff };
@@ -40,12 +76,14 @@ export async function orchestrate({ agent, policy, diff, reference, job, schema 
   if (failed) throw failed.reason;
   const candidates = attempts.flatMap(attempt => attempt.value);
   const ids = candidates.map(x => x.id);
-  const grouped = await agent('orchestrator', { ...context, task: 'Group all candidates', candidates }, groupsSchema);
-  validate(groupsSchema, grouped, 'Orchestrator');
-  partition(grouped.groups, ids);
-  const verdict = await agent('judge', { ...context, candidates, groups: grouped.groups }, verdictSchema);
-  validate(verdictSchema, verdict, 'Judge');
-  partition([...verdict.accepted, ...verdict.rejected], ids);
+  const grouped = await completeDecisions(agent, 'orchestrator', 'candidate grouping', {
+    ...context, candidates,
+    task: 'Group all candidates by shared defect. Copy each candidate.id exactly once into a members list. Keep singletons. Return groups: [] for no candidates.',
+  }, groupsSchema, ids, output => output.groups.map(group => group.members));
+  const verdict = await completeDecisions(agent, 'judge', 'policy judgment', {
+    ...context, candidates, groups: grouped.groups,
+    task: 'Verify every candidate. Across accepted and rejected, copy every candidate.id exactly once into members. A merged finding includes all supporting IDs. An empty input needs two empty lists.',
+  }, verdictSchema, ids, output => [...output.accepted, ...output.rejected].map(group => group.members));
   const findings = verdict.accepted.map(({ finding }) => {
     const { identity, ...result } = finding;
     ensure(identity.trim() && result.location.start_line > 0 && result.location.end_line >= result.location.start_line &&
@@ -58,16 +96,19 @@ export async function orchestrate({ agent, policy, diff, reference, job, schema 
     return result;
   });
   ensure(new Set(findings.map(x => x.id)).size === findings.length, 'Duplicate accepted finding identity.');
-  const edits = await agent('orchestrator', { task: 'Edit accepted comments and summarize the verdict', findings, policy }, editSchema);
-  validate(editSchema, edits, 'Final comments');
-  partition(edits.comments.map(comment => ({ members: [comment.id] })), findings.map(x => x.id));
-  const comments = new Map(edits.comments.map(comment => [comment.id, comment]));
+  // Keep public finding IDs and fingerprints under supervisor control. The editor only needs short references.
+  const drafts = findings.map(({ fingerprint, ...finding }, index) => ({ ...finding, id: 'F' + (index + 1) }));
+  const edits = await completeDecisions(agent, 'orchestrator', 'comment editing', {
+    task: 'Edit one comment per accepted finding. Copy its short id exactly into comments[].id. Return comments: [] for no findings and summarize the verdict.',
+    findings: drafts, policy,
+  }, editSchema, drafts.map(draft => draft.id), output => output.comments.map(comment => [comment.id]));
+  const comments = new Map(edits.comments.map(({ id, ...text }) => [id, text]));
   const severities = ['critical', 'high', 'medium', 'low'];
   const risk = severities.find(level => findings.some(f => f.severity === level)) || 'low';
   const status = ['critical','high'].includes(risk) ? 'changes_requested' : findings.length ? 'commented' : 'approved';
   return validate(schema, {
     schema_version: job.output_schema_version, review_run_id: job.review_job_id, merge_request: reference,
     summary: { status, risk_level: risk, text: edits.text },
-    findings: findings.map(f => ({ ...f, ...comments.get(f.id) })),
+    findings: findings.map((finding, index) => ({ ...finding, ...comments.get(drafts[index].id) })),
   }, 'Kalut result');
 }

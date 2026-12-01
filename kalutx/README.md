@@ -13,7 +13,7 @@ brew install kalut-ai/tap/kalutx
 With npm and Node.js 22.15 or newer, install the CLI from the public release.
 
 ```sh
-npm install --global https://github.com/Kalut-AI/KalutX/releases/download/v1.0.1/kalutx-1.0.1.tgz
+npm install --global https://github.com/Kalut-AI/KalutX/releases/download/v1.0.2/kalutx-1.0.2.tgz
 ```
 
 Both installers include the pinned upstream Codex for your platform. Check the installed versions with these commands.
@@ -55,7 +55,7 @@ Add this include to `.gitlab-ci.yml`. Use a Linux x86-64 runner with Node.js 22.
 
 ```yaml
 include:
-  - remote: 'https://raw.githubusercontent.com/Kalut-AI/KalutX/v1.0.1/templates/kalutx-review.yml'
+  - remote: 'https://raw.githubusercontent.com/Kalut-AI/KalutX/v1.0.2/templates/kalutx-review.yml'
 ```
 
 The workflows run for trusted same-project branches with CI secrets. For external contributions use a trusted integration pipeline that controls the workflow and credentials. The reviewed branch supplies source data only. Repositories can follow the GitHub `v1` channel or pin the workflow to a release commit. Make the CI check required in the repository to block merges when it reports changes requested.
@@ -68,7 +68,7 @@ The order is packaged defaults, user native config, trusted project native confi
 
 ## Review lifecycle
 
-One attempt freezes the branch diff, policy and schema. Three private, disposable containers inspect the same read-only source. A model groups all candidates and a stronger judge verifies them, including single-reviewer findings. A final editorial pass produces a comment per accepted issue. KalutX validates the output against the job schema, submits once logically, verifies the receipt, and updates comments by finding fingerprint. The source, diff and transcripts stay within the company's runner and approved model environment.
+One attempt freezes the branch diff, policy and schema. Three private, disposable containers inspect the same read-only source. A model groups all candidates and a stronger judge verifies them, including single-reviewer findings. A final editorial pass produces a comment per accepted issue. At each stage the CLI checks that the model used every supplied ID exactly once. A mismatch gets one correction attempt in that stage. A second mismatch stops the review before submission. KalutX validates the output against the job schema, submits once logically, verifies the receipt, and updates comments by finding fingerprint. The source, diff and transcripts stay within the company's runner and approved model environment.
 
 Run `kalutx review-mr` in the CI event environment. Supply `--prepared FILE` to reuse the full JSON result of a trusted MCP preparation. The file contains the job's private correlation key. Use `--no-comments` for a Kalut-only result. Exit codes are 0 for a completed non-blocking review, 2 for changes requested and 1 for an operational failure. High and critical accepted findings request changes. Each role has an eight-minute timeout with one retry inside a 24-minute review budget. A diff exceeding 4 MiB fails explicitly. Reuse the same CI attempt metadata for transient retries.
 

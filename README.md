@@ -15,7 +15,7 @@ brew install kalut-ai/tap/kalutx
 To install with npm, use Node.js 22.15 or newer.
 
 ```sh
-npm install -g https://github.com/Kalut-AI/KalutX/releases/download/v1.0.1/kalutx-1.0.1.tgz
+npm install -g https://github.com/Kalut-AI/KalutX/releases/download/v1.0.2/kalutx-1.0.2.tgz
 ```
 
 ## Code with Kalut policies
