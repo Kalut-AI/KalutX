@@ -10,9 +10,17 @@ on:
 permissions:
   contents: read
 jobs:
-  blob-size:
-    if: github.event_name == 'pull_request'
-    uses: ./.github/workflows/blob-size-policy.yml
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s kalutx/tests -p 'test_*.py'
+      - uses: ./kalutx/actions/audit-runtime
+        with:
+          policy: ${{ github.event_name == 'pull_request' && 'pull-request' || 'release' }}
   codespell:
     uses: ./.github/workflows/codespell.yml
   verify:
@@ -23,6 +31,12 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Check changed blob sizes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/check_blob_size.py --base "$BASE_SHA" --head "$HEAD_SHA" --allowlist .github/blob-size-allowlist.txt
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -53,7 +67,7 @@ jobs:
             kalutx/worker-amd64.tar.gz
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == 'kalutx'
-    needs: verify
+    needs: [verify, runtime, codespell]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -1,0 +1,21 @@
+name: Audit the packaged Codex runtime
+description: Check the pinned stable release against the current RustSec database
+inputs:
+  policy:
+    description: Use pull-request to report previously reviewed findings on the held pin
+    default: release
+  archive:
+    description: Check the metadata in this verified KalutX release tarball
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+      with:
+        tool: cargo-audit@0.23.0
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        POLICY: ${{ inputs.policy }}
+        ARCHIVE: ${{ inputs.archive }}
+      run: python3 "$GITHUB_ACTION_PATH/../../scripts/audit_runtime.py" --policy "$POLICY" --archive "$ARCHIVE"

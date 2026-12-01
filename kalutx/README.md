@@ -89,6 +89,8 @@ From `kalutx/`, run `npm ci` and `npm test`. Run `sh check-upstream.sh` in a che
 
 ## Package distribution
 
+KalutX keeps Codex on an official stable release. Publication of the CLI, worker image, npm package and Homebrew formula is on hold for Codex 0.172.0. Pull requests report its four known RustSec findings. A new finding fails the check. To resume publication, update the runtime pin and npm shrinkwrap to a patched stable release and pass the RustSec audit. Manual npm and Homebrew retries check the runtime inside the selected release tarball.
+
 The release workflow updates the [Homebrew formula](../Formula/kalutx.rb) in this repository after the CLI passes its release checks. It tests the formula on macOS and Linux before publishing an update. Run **KalutX Homebrew** to retry. Users can upgrade with `brew update && brew upgrade kalutx`.
 
 For npm, a maintainer must publish the first `kalutx` version from the GitHub release tarball and register `Kalut-AI/KalutX` with workflow filename `kalutx-npm.yml` as a trusted publisher with direct publishing enabled. Subsequent promoted releases use GitHub Actions authentication. To retry a release, run **Publish KalutX to npm** with its exact version tag. The workflow checks the release checksum and verifies the installed package. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)

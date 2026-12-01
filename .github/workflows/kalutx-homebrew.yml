@@ -24,7 +24,7 @@ jobs:
       - if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 kalutx/scripts/update-formula.py
+        run: python3 kalutx/scripts/update-formula.py "$RUNNER_TEMP/kalutx-candidate.tgz"
       - id: formula
         run: |
           echo "candidate=$(base64 -w0 Formula/kalutx.rb)" >> "$GITHUB_OUTPUT"
@@ -33,6 +33,10 @@ jobs:
           else
             echo 'changed=true' >> "$GITHUB_OUTPUT"
           fi
+      - uses: ./kalutx/actions/audit-runtime
+        if: github.event_name != 'pull_request' && steps.formula.outputs.changed == 'true'
+        with:
+          archive: ${{ runner.temp }}/kalutx-candidate.tgz
 
   install:
     needs: formula
