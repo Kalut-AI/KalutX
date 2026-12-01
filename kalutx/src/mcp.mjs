@@ -2,6 +2,17 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { ensure, ReviewError, release } from './common.mjs';
 
+// Only these machine codes may enter CI logs. Server messages can contain customer data.
+const reviewErrorCodes = new Set([
+  'review_policy_not_assigned', 'review_rule_not_in_bundle', 'review_coverage_not_in_bundle',
+  'review_attempt_mismatch', 'review_already_failed', 'review_already_cancelled', 'review_result_conflict',
+  'review_run_mismatch', 'merge_request_mismatch', 'commit_sha_mismatch', 'schema_invalid', 'validation_error',
+]);
+function rejection(name, data) {
+  const code = data?.error?.code ?? data?.code;
+  const detail = reviewErrorCodes.has(code) ? ' (' + code + ')' : '';
+  return new ReviewError('Kalut rejected ' + name + detail + '.', 'output_validation_failed');
+}
 export async function connect(url, token) {
   ensure(token, 'Set KALUT_PROJECT_SECRET.');
   const client = new Client({ name: 'kalutx', version: release });
@@ -12,9 +23,13 @@ export async function connect(url, token) {
   return {
     async call(name, args = {}) {
       const response = await client.callTool({ name, arguments: args }, undefined, { timeout: 30000 });
-      ensure(!response.isError, 'Kalut rejected ' + name + '.', 'output_validation_failed');
-      const data = response.structuredContent ?? JSON.parse(response.content.find(item => item.type === 'text').text);
-      ensure(!data.error, 'Kalut rejected ' + name + '.', 'output_validation_failed');
+      let data = response.structuredContent;
+      if (data == null) {
+        const text = response.content.find(item => item.type === 'text')?.text;
+        try { data = JSON.parse(text); }
+        catch { throw rejection(name); }
+      }
+      if (response.isError || data?.error || data == null) throw rejection(name, data);
       return data;
     },
     close: () => client.close(),

@@ -18,7 +18,7 @@ let head, result;
 let groupingCalls = 0;
 const finding = {
   identity:'output value', title:'Output value changed', description:'The consumer expects the original value.',
-  category:'compatibility', severity:'medium', confidence:0.9, policy_id:1, rule_id:'format',
+  category:'compatibility', severity:'medium', confidence:0.9, policy_id:1, rule_id:'KALUT-42-0123456789ABCDEF',
   location:{file:'file.txt',start_line:1,end_line:1}, recommendation:'Preserve the expected value.',
   evidence:['The fixture changes the only stored value.'],
 };
@@ -44,9 +44,10 @@ const server=createServer(async(req,res)=>{
         data={review_job_id:17,status:'in_progress',correlation_key:'private-kalut-correlation',output_schema_version:'1.0',
           system_prompt:Object.entries(values).map(([k,v])=>q+'merge_request.'+k+q+': '+q+v+q).join('\n')+
             '\nRequired JSON Schema:\n'+q.repeat(3)+'json\n{"type":"object","required":["findings","summary"]}\n'+q.repeat(3)+
-            '\n## Part 2 — Review policies and trusted project context\nTeam policy: handle errors. Project policy: preserve file format.'};
+            '\n## Part 2 — Review policies and trusted project context\n## Applicable policies\n### 1. File format\n- **KALUT-42-0123456789ABCDEF** Team policy: handle errors. Project policy: preserve file format.'};
       }else if(name==='submit_merge_request_review'){
         assert.equal(args.correlation_key,'private-kalut-correlation');result=args.review_result;
+        assert.equal(result.findings[0].policy_id,42);
         data={review_job_id:17,status:'completed',receipt:{kind:'completed',review_job_id:17,receipt_id:'b3f8147b-e9eb-4bb4-9a01-bce94d29c302'}};
       }else if(name==='get_review_status')data={review_job_id:17,status:'in_progress'};
       return rpc({content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data});
@@ -67,7 +68,8 @@ const server=createServer(async(req,res)=>{
         if (groupingCalls === 2) assert.ok(prompt.includes('missing_ids'));
         output = { groups: [{ members: groupingCalls === 1 ? members.slice(1) : members, reason: 'One root cause.' }] };
       } else if (props.accepted) {
-        output = { accepted: [{ members, finding }], rejected: [] };
+        const { policy_id, ...judgedFinding } = finding;
+        output = { accepted: [{ members, finding: judgedFinding }], rejected: [] };
       } else {
         assert.ok(prompt.includes('F1'));
         output = { text: 'One confirmed issue.', comments: [{ id: 'F1', title: finding.title,

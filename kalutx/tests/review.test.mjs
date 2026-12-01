@@ -107,6 +107,29 @@ test('an empty review completes with empty decisions and a summary', async () =>
   assert.equal(result.summary.status, 'approved');
   assert.deepEqual(result.findings, []);
 });
+test('the supervisor binds a frozen rule to its policy ID and preserves general findings', async () => {
+  const ruleId = 'KALUT-42-0123456789ABCDEF';
+  const unrelated = 'KALUT-77-ABCDEF0123456789';
+  const policy = `## Applicable policies\n### 1. Storage\n- **${ruleId}** Use atomic saves.\n\nAdditional execution rules:\n- **${unrelated}** Example only.`;
+  const agent = async (name, input, schema) => {
+    const response = await role(name, input);
+    if (name === 'judge') {
+      const fields = schema.properties.accepted.items.properties.finding.properties;
+      assert.equal(fields.policy_id, undefined);
+      assert.deepEqual(fields.rule_id.enum, [ruleId, null]);
+      assert.deepEqual(input.allowed_rule_ids, [ruleId]);
+      for (const item of response.accepted) delete item.finding.policy_id;
+      response.accepted[0].finding.rule_id = ruleId;
+      response.accepted[1].finding.rule_id = null;
+    }
+    return response;
+  };
+  const result = await orchestrate({agent, policy, diff:'', reference, job, schema});
+  assert.equal(result.findings[0].policy_id, 42);
+  assert.equal(result.findings[0].rule_id, ruleId);
+  assert.equal(Object.hasOwn(result.findings[1], 'policy_id'), false);
+  assert.equal(Object.hasOwn(result.findings[1], 'rule_id'), false);
+});
 test('prepared secrets excluded and ambiguous writes resolved from a receipt', async () => {
   assert.equal(frozen({...reviewJob,system_prompt:job.correlation_key+'\n'+systemPrompt()}).policy.includes(job.correlation_key),false);
   const calls=[];

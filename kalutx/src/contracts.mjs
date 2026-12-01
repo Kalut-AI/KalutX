@@ -20,13 +20,35 @@ function decisionSchema(properties) {
   return { ...object(properties), $defs: { responseId: str } };
 }
 export const groupsSchema = decisionSchema({ groups: list(object({ members: list(responseId), reason: str })) });
-export const verdictSchema = decisionSchema({
-  accepted: list(object({ members: list(responseId), finding })),
-  rejected: list(object({ members: list(responseId), reason: str })),
-});
+function verdictFor(findingSchema) {
+  return decisionSchema({
+    accepted: list(object({ members: list(responseId), finding: findingSchema })),
+    rejected: list(object({ members: list(responseId), reason: str })),
+  });
+}
+export const verdictSchema = verdictFor(finding);
 export const editSchema = decisionSchema({
   text: str, comments: list(object({ id: responseId, title: str, description: str, recommendation: str })),
 });
+function frozenRuleCatalog(policy) {
+  // Kalut's headings are numbered by display order. Its generated rule IDs carry the actual policy ID.
+  const guidance = policy.split('\nAdditional execution rules:')[0];
+  if (!/^## Applicable policies\s*$/m.test(guidance)) return null;
+  const rules = new Map();
+  for (const match of guidance.matchAll(/^- \*\*(KALUT-([1-9]\d*)-[A-F0-9]{16})\*\*(?:\s|$)/gm)) {
+    const policyId = Number(match[2]);
+    if (Number.isSafeInteger(policyId)) rules.set(match[1], policyId);
+  }
+  return rules;
+}
+function citationSchema(ruleIds) {
+  const properties = { ...finding.properties };
+  delete properties.policy_id;
+  properties.rule_id = ruleIds.length <= 250
+    ? { ...nullable('string'), enum: [...ruleIds, null] }
+    : nullable('string');
+  return verdictFor(object(properties));
+}
 async function completeDecisions(agent, role, stage, input, schema, requiredIds, readGroups) {
   const allowed = new Set(requiredIds);
   const request = { ...input, required_ids: requiredIds };
@@ -80,14 +102,21 @@ export async function orchestrate({ agent, policy, diff, reference, job, schema 
     ...context, candidates,
     task: 'Group all candidates by shared defect. Copy each candidate.id exactly once into a members list. Keep singletons. Return groups: [] for no candidates.',
   }, groupsSchema, ids, output => output.groups.map(group => group.members));
+  const rules = frozenRuleCatalog(policy);
+  const ruleIds = rules ? [...rules.keys()] : undefined;
   const verdict = await completeDecisions(agent, 'judge', 'policy judgment', {
     ...context, candidates, groups: grouped.groups,
-    task: 'Verify every candidate. Across accepted and rejected, copy every candidate.id exactly once into members. A merged finding includes all supporting IDs. An empty input needs two empty lists.',
-  }, verdictSchema, ids, output => [...output.accepted, ...output.rejected].map(group => group.members));
+    allowed_rule_ids: ruleIds,
+    task: 'Verify every candidate. Across accepted and rejected, copy every candidate.id exactly once into members. A merged finding includes all supporting IDs. An empty input needs two empty lists. When allowed_rule_ids is provided, cite an exact listed ID for a policy violation. Use null only for an independently evidenced general code issue. Reject an unsupported policy claim.',
+  }, rules ? citationSchema(ruleIds) : verdictSchema, ids, output => [...output.accepted, ...output.rejected].map(group => group.members));
   const findings = verdict.accepted.map(({ finding }) => {
     const { identity, ...result } = finding;
     ensure(identity.trim() && result.location.start_line > 0 && result.location.end_line >= result.location.start_line &&
       result.evidence.some(value => value.trim()), 'Judge supplied an unsupported finding.', 'output_validation_failed');
+    if (rules && result.rule_id != null) {
+      ensure(rules.has(result.rule_id), 'Policy judgment cited a rule outside the frozen review context.', 'output_validation_failed');
+      result.policy_id = rules.get(result.rule_id);
+    }
     if (result.policy_id == null) delete result.policy_id;
     if (result.rule_id == null) delete result.rule_id;
     const key = [result.location.file, result.rule_id || '', identity.trim().toLowerCase()];
