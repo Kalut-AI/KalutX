@@ -7,7 +7,8 @@ KalutX adds one command to the bundled Codex CLI. `kalutx review-mr` runs a poli
 On macOS or Linux, install KalutX with Homebrew.
 
 ```sh
-brew install kalut-ai/tap/kalutx
+brew tap kalut-ai/kalutx https://github.com/Kalut-AI/KalutX.git
+brew install kalut-ai/kalutx/kalutx
 ```
 
 With npm and Node.js 22.15 or newer, install the CLI from the public release.
@@ -80,6 +81,6 @@ From `kalutx/`, run `npm ci` and `npm test`. Run `sh check-upstream.sh` in a che
 
 ## Package distribution
 
-The [Homebrew tap](https://github.com/Kalut-AI/homebrew-tap) checks for promoted releases daily and tests installation on macOS and Linux before updating the formula. To check immediately, run the tap's **Test and update KalutX** workflow.
+The release workflow updates the [Homebrew formula](../Formula/kalutx.rb) in this repository after the CLI passes its release checks. It tests the formula on macOS and Linux before publishing an update. Run **KalutX Homebrew** to retry. Users can upgrade with `brew update && brew upgrade kalutx`.
 
 For npm, a maintainer must publish the first `kalutx` version from the GitHub release tarball and register `Kalut-AI/KalutX` with workflow filename `kalutx-npm.yml` as a trusted publisher with direct publishing enabled. Subsequent promoted releases use GitHub Actions authentication. To retry a release, run **Publish KalutX to npm** with its exact version tag. The workflow checks the release checksum and verifies the installed package. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)

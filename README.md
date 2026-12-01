@@ -9,7 +9,8 @@ KalutX adds one command, `kalutx review-mr`, for GitHub pull requests and GitLab
 On macOS or Linux, install with Homebrew.
 
 ```sh
-brew install kalut-ai/tap/kalutx
+brew tap kalut-ai/kalutx https://github.com/Kalut-AI/KalutX.git
+brew install kalut-ai/kalutx/kalutx
 ```
 
 To install with npm, use Node.js 22.15 or newer.

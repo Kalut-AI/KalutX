@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - 'kalutx/**'
+      - 'Formula/kalutx.rb'
       - '.github/workflows/kalutx-*.yml'
       - 'templates/kalutx-review.yml'
 permissions:
@@ -107,3 +108,9 @@ jobs:
           KALUTX_PILOT_CLI="$prefix/node_modules/kalutx/bin/kalutx.mjs" node kalutx/tests/container-pilot.mjs "$worker"
           git tag -f "v${version%%.*}" "$GITHUB_SHA"
           git push origin "refs/tags/v${version%%.*}" --force
+
+  homebrew:
+    needs: install
+    permissions:
+      contents: write
+    uses: ./.github/workflows/kalutx-homebrew.yml
