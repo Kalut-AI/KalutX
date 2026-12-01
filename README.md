@@ -30,6 +30,8 @@ bearer_token_env_var = "KALUT_PROJECT_SECRET"
 required = true
 ```
 
+For self-hosted Kalut, use the URL shown on your own dashboard’s Integration page, for example `https://kalut.example.com/mcp`, and a secret issued by that installation.
+
 Append the policy instructions to your project’s `AGENTS.md` so Codex fetches the published rules before editing. From the project directory, run `kalutx` for the terminal or `kalutx app .` for the desktop app. [Policy instructions](kalutx/examples/AGENTS.md)
 
 ## Review changes in CI

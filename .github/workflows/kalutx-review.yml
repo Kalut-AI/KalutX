@@ -7,6 +7,10 @@ on:
       MODEL_API_KEY:
         required: true
     inputs:
+      runner_label:
+        description: Linux x86-64 runner label with Docker and access to the Kalut MCP endpoint
+        type: string
+        default: ubuntu-latest
       kalut_mcp_url:
         type: string
         required: false
@@ -19,7 +23,7 @@ concurrency:
 jobs:
   review:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner_label }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4

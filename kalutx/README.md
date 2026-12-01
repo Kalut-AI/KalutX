@@ -50,6 +50,14 @@ jobs:
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
 ```
 
+For a private deployment, select a dedicated Linux x86-64 runner with Docker, network access to your MCP endpoint and model provider, and access to the KalutX release assets. Give that runner a unique label, such as `kalut-review`. On a workflow revision that declares `runner_label`, add this block to the calling `review` job, alongside `uses` and `secrets`. Omitting `runner_label` selects `ubuntu-latest`.
+
+```yaml
+    with:
+      runner_label: kalut-review
+      kalut_mcp_url: https://kalut.example.com/mcp
+```
+
 ### GitLab CI/CD
 
 Add this include to `.gitlab-ci.yml`. Use a Linux x86-64 runner with Node.js 22.15+, Git and Docker Engine. Set the CI/CD variables `KALUT_PROJECT_SECRET` and `MODEL_API_KEY`. To post comments, also set `GITLAB_TOKEN` to a project access token that can edit merge request notes. Without it, KalutX still sends the findings to Kalut and returns the merge decision. [GitLab CI template](../templates/kalutx-review.yml)
