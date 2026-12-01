@@ -6,15 +6,15 @@ on:
         type: boolean
         default: false
         description: Publish the verified CLI and Linux worker image
-  pull_request:
-    paths:
-      - 'kalutx/**'
-      - 'Formula/kalutx.rb'
-      - '.github/workflows/kalutx-*.yml'
-      - 'templates/kalutx-review.yml'
+  pull_request: {}
 permissions:
   contents: read
 jobs:
+  blob-size:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/blob-size-policy.yml
+  codespell:
+    uses: ./.github/workflows/codespell.yml
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 24

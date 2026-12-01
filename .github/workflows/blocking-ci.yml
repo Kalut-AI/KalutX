@@ -3,7 +3,15 @@ name: blocking-ci
 # This is the single entrypoint for checks that block a PR merge. It also runs
 # after pushes to main so the same check family stays grouped in the Actions UI.
 on:
-  pull_request: {}
+  pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'Formula/kalutx.rb'
+      - 'kalutx/**'
+      - 'templates/kalutx-review.yml'
+      - '.github/workflows/kalutx-*.yml'
+      - '.github/workflows/blocking-ci.yml'
+      - '.codespellrc'
   push:
     branches: [main]
 
