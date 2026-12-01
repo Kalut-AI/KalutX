@@ -4,10 +4,21 @@ KalutX adds one command to the bundled Codex CLI. `kalutx review-mr` runs a poli
 
 ## Install
 
-Use Node.js 22.15 or newer. Install the CLI from the [public release](https://github.com/Kalut-AI/KalutX/releases). The package installs the pinned upstream Codex for your platform.
+On macOS or Linux, install KalutX with Homebrew.
+
+```sh
+brew install kalut-ai/tap/kalutx
+```
+
+With npm and Node.js 22.15 or newer, install the CLI from the public release.
 
 ```sh
 npm install --global https://github.com/Kalut-AI/KalutX/releases/download/v1.0.1/kalutx-1.0.1.tgz
+```
+
+Both installers include the pinned upstream Codex for your platform. Check the installed versions with these commands.
+
+```sh
 kalutx --version
 kalutx review-mr --help
 ```
@@ -62,3 +73,9 @@ The published release includes a Docker worker image archive and its content-add
 ## Development
 
 From `kalutx/`, run `npm ci` and `npm test`. Run `sh check-upstream.sh` in a checkout that contains the pinned upstream commit. The release workflow also builds the worker image and tests it with a fixture model gateway. The upstream revision is in [upstream.json](upstream.json). KalutX distributions retain the [Apache license](LICENSE) and [upstream notices](NOTICE).
+
+## Package distribution
+
+The [Homebrew tap](https://github.com/Kalut-AI/homebrew-tap) checks for promoted releases daily and tests installation on macOS and Linux before updating the formula. To check immediately, run the tap's **Test and update KalutX** workflow.
+
+For npm, a maintainer must publish the first `kalutx` version from the GitHub release tarball and register `Kalut-AI/KalutX` with workflow filename `kalutx-npm.yml` as a trusted publisher with direct publishing enabled. Subsequent promoted releases use GitHub Actions authentication. To retry a release, run **Publish KalutX to npm** with its exact version tag. The workflow checks the release checksum and verifies the installed package. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)

@@ -1,0 +1,81 @@
+name: Publish KalutX to npm
+on:
+  workflow_run:
+    workflows: ['KalutX verify and release']
+    types: [completed]
+    branches: [kalutx]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Verified KalutX release tag (for example v1.0.1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: >-
+      github.repository == 'Kalut-AI/KalutX' &&
+      github.ref_name == 'kalutx' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAG" ]; then
+            TAG="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          fi
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
+          promoted="$(gh api "repos/$GITHUB_REPOSITORY/commits/${TAG%%.*}" --jq .sha)"
+          if [[ -n "$RELEASE_SHA" && "$RELEASE_SHA" != "$sha" ]]; then
+            exit 0
+          fi
+          test "$sha" = "$promoted"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    concurrency: npm-kalutx-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Publish the exact promoted tarball and verify registry installation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          archive="kalutx-$version.tgz"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$archive"
+          digest="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -er --arg name "$archive" '.assets[] | select(.name == $name) | .digest')"
+          echo "${digest#sha256:}  $archive" | sha256sum --check
+          tar -xOf "$archive" package/package.json | jq -e --arg v "$version" '.name == "kalutx" and .version == $v'
+          integrity="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
+          http="$(curl --silent --show-error --output registry.json --write-out '%{http_code}' "https://registry.npmjs.org/kalutx/$version")"
+          case "$http" in
+            200) test "$(jq -r .dist.integrity registry.json)" = "$integrity" ;;
+            404) npm publish "./$archive" --access public --provenance --registry=https://registry.npmjs.org ;;
+            *) echo "Registry returned HTTP $http" >&2; exit 1 ;;
+          esac
+          test "$(npm view "kalutx@$version" dist.integrity --registry=https://registry.npmjs.org)" = "$integrity"
+          npm install --global --prefix "$RUNNER_TEMP/kalutx-npm" --ignore-scripts --registry=https://registry.npmjs.org "kalutx@$version"
+          "$RUNNER_TEMP/kalutx-npm/bin/kalutx" review-mr --help
+          "$RUNNER_TEMP/kalutx-npm/bin/kalutx" --version
