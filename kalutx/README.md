@@ -13,7 +13,7 @@ brew install kalut-ai/tap/kalutx
 With npm and Node.js 22.15 or newer, install the CLI from the public release.
 
 ```sh
-npm install --global https://github.com/Kalut-AI/KalutX/releases/download/v1.0.2/kalutx-1.0.2.tgz
+npm install --global https://github.com/Kalut-AI/KalutX/releases/download/v1.0.3/kalutx-1.0.3.tgz
 ```
 
 Both installers include the pinned upstream Codex for your platform. Check the installed versions with these commands.
@@ -55,7 +55,7 @@ Add this include to `.gitlab-ci.yml`. Use a Linux x86-64 runner with Node.js 22.
 
 ```yaml
 include:
-  - remote: 'https://raw.githubusercontent.com/Kalut-AI/KalutX/v1.0.2/templates/kalutx-review.yml'
+  - remote: 'https://raw.githubusercontent.com/Kalut-AI/KalutX/v1.0.3/templates/kalutx-review.yml'
 ```
 
 The workflows run for trusted same-project branches with CI secrets. For external contributions use a trusted integration pipeline that controls the workflow and credentials. The reviewed branch supplies source data only. Repositories can follow the GitHub `v1` channel or pin the workflow to a release commit. Make the CI check required in the repository to block merges when it reports changes requested.
