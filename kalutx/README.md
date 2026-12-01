@@ -31,7 +31,9 @@ kalutx review-mr --help
 
 ## Review pull requests
 
-Add a GitHub Actions workflow with the following content. Set the two named secrets. The default model provider is OpenAI.
+### GitHub Actions
+
+Save this workflow as `.github/workflows/kalutx.yml` and set the two repository secrets it references. The default model provider is OpenAI.
 
 ```yaml
 name: KalutX
@@ -47,7 +49,9 @@ jobs:
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
 ```
 
-For GitLab, include the [GitLab CI template](../templates/kalutx-review.yml) in a merge-request pipeline. Use a Linux x86-64 runner with Node 22.15+, Git and an accessible Docker Engine. Provide the same two variables. Set `GITLAB_TOKEN` to a project access token able to edit MR notes to enable comments. With no comment credential GitLab submits to Kalut and returns the merge decision. The template can also be mirrored in a GitLab CI/CD component project under `templates/kalutx-review.yml`.
+### GitLab CI/CD
+
+Add this include to `.gitlab-ci.yml`. Use a Linux x86-64 runner with Node.js 22.15+, Git and Docker Engine. Set the CI/CD variables `KALUT_PROJECT_SECRET` and `MODEL_API_KEY`. To post comments, also set `GITLAB_TOKEN` to a project access token that can edit merge request notes. Without it, KalutX still sends the findings to Kalut and returns the merge decision. [GitLab CI template](../templates/kalutx-review.yml)
 
 ```yaml
 include:
