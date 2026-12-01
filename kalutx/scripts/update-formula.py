@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 from urllib.request import urlopen
 
 
@@ -12,7 +13,7 @@ def github(endpoint):
     return json.loads(subprocess.check_output(["gh", "api", "repos/Kalut-AI/KalutX/" + endpoint]))
 
 
-def main():
+def main(archive=None):
     release = github("releases/latest")
     tag = release["tag_name"]
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag) or release["prerelease"] or release["draft"]:
@@ -27,9 +28,12 @@ def main():
     if asset["browser_download_url"] != url:
         raise ValueError("Unexpected asset URL")
     with urlopen(url, timeout=60) as response:
-        digest = hashlib.file_digest(response, "sha256").hexdigest()
+        data = response.read()
+    digest = hashlib.sha256(data).hexdigest()
     if asset["digest"] != "sha256:" + digest:
         raise ValueError("Release checksum mismatch")
+    if archive:
+        Path(archive).write_bytes(data)
     path = Path("Formula/kalutx.rb")
     formula = path.read_text()
     for key, value in [("url", url), ("sha256", digest)]:
@@ -40,4 +44,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:])

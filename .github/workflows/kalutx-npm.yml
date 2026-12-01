@@ -53,10 +53,13 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Publish the exact promoted tarball and verify registry installation
+      - name: Verify the promoted release tarball
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release.outputs.tag }}
@@ -68,11 +71,22 @@ jobs:
           digest="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -er --arg name "$archive" '.assets[] | select(.name == $name) | .digest')"
           echo "${digest#sha256:}  $archive" | sha256sum --check
           tar -xOf "$archive" package/package.json | jq -e --arg v "$version" '.name == "kalutx" and .version == $v'
+          mv "$archive" "$RUNNER_TEMP/kalutx-candidate.tgz"
+      - uses: ./kalutx/actions/audit-runtime
+        with:
+          archive: ${{ runner.temp }}/kalutx-candidate.tgz
+      - name: Publish the audited tarball and verify registry installation
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          archive="$RUNNER_TEMP/kalutx-candidate.tgz"
           integrity="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
           http="$(curl --silent --show-error --output registry.json --write-out '%{http_code}' "https://registry.npmjs.org/kalutx/$version")"
           case "$http" in
             200) test "$(jq -r .dist.integrity registry.json)" = "$integrity" ;;
-            404) npm publish "./$archive" --access public --provenance --registry=https://registry.npmjs.org ;;
+            404) npm publish "$archive" --access public --provenance --registry=https://registry.npmjs.org ;;
             *) echo "Registry returned HTTP $http" >&2; exit 1 ;;
           esac
           test "$(npm view "kalutx@$version" dist.integrity --registry=https://registry.npmjs.org)" = "$integrity"

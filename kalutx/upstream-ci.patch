@@ -1,0 +1,26 @@
+diff --git a/.codespellrc b/.codespellrc
+index 838b7e8..9a3b16a 100644
+--- a/.codespellrc
++++ b/.codespellrc
+@@ -2,3 +2,3 @@
+ # Ref: https://github.com/codespell-project/codespell#using-a-config-file
+-skip = .git*,vendor,*-lock.yaml,*.lock,.codespellrc,*test.ts,*.jsonl,frame*.txt,*.snap,*.snap.new
++skip = .git*,vendor,*-lock.yaml,*.lock,.codespellrc,*test.ts,*.jsonl,frame*.txt,*.snap,*.snap.new,npm-shrinkwrap.json
+ check-hidden = true
+diff --git a/.github/workflows/blocking-ci.yml b/.github/workflows/blocking-ci.yml
+index d42281e..de7ee7c 100644
+--- a/.github/workflows/blocking-ci.yml
++++ b/.github/workflows/blocking-ci.yml
+@@ -5,3 +5,11 @@ name: blocking-ci
+ on:
+-  pull_request: {}
++  pull_request:
++    paths-ignore:
++      - 'README.md'
++      - 'Formula/kalutx.rb'
++      - 'kalutx/**'
++      - 'templates/kalutx-review.yml'
++      - '.github/workflows/kalutx-*.yml'
++      - '.github/workflows/blocking-ci.yml'
++      - '.codespellrc'
+   push:

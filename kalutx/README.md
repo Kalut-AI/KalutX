@@ -44,10 +44,18 @@ permissions:
   pull-requests: write
 jobs:
   review:
-    uses: Kalut-AI/KalutX/.github/workflows/kalutx-review.yml@v1
+    uses: Kalut-AI/KalutX/.github/workflows/kalutx-review.yml@71443ca80b3f369bbf95a8707bca21d47535aea8
     secrets:
       KALUT_PROJECT_SECRET: ${{ secrets.KALUT_PROJECT_SECRET }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+```
+
+For a private deployment, select a dedicated Linux x86-64 runner with Docker, network access to your MCP endpoint and model provider, and access to the KalutX release assets. Give that runner a unique label, such as `kalut-review`. Add this block to the calling `review` job, alongside `uses` and `secrets`. Omitting `runner_label` selects `ubuntu-latest`.
+
+```yaml
+    with:
+      runner_label: kalut-review
+      kalut_mcp_url: https://kalut.example.com/mcp
 ```
 
 ### GitLab CI/CD
@@ -80,6 +88,8 @@ The published release includes a Docker worker image archive and its content-add
 From `kalutx/`, run `npm ci` and `npm test`. Run `sh check-upstream.sh` in a checkout that contains the pinned upstream commit. The release workflow also builds the worker image and tests it with a fixture model gateway. The upstream revision is in [upstream.json](upstream.json). KalutX distributions retain the [Apache license](LICENSE) and [upstream notices](NOTICE).
 
 ## Package distribution
+
+KalutX keeps Codex on an official stable release. Publication of the CLI, worker image, npm package and Homebrew formula is on hold for Codex 0.172.0. Pull requests report its four known RustSec findings. A new finding fails the check. To resume publication, update the runtime pin and npm shrinkwrap to a patched stable release and pass the RustSec audit. Manual npm and Homebrew retries check the runtime inside the selected release tarball.
 
 The release workflow updates the [Homebrew formula](../Formula/kalutx.rb) in this repository after the CLI passes its release checks. It tests the formula on macOS and Linux before publishing an update. Run **KalutX Homebrew** to retry. Users can upgrade with `brew update && brew upgrade kalutx`.
 
