@@ -73,7 +73,8 @@ try{
   await writeFile(join(dir,'file.txt'),'head\n');git('commit','-qam','head');head=git('rev-parse','HEAD');
   const eventFile=join(dir,'event.json');
   await writeFile(eventFile,JSON.stringify({pull_request:{number:1,title:'Fixture',html_url:'https://github.com/example/repo/pull/1',user:{login:'fixture'},base:{sha:base,ref:'main'},head:{sha:head,ref:'branch'}}}));
-  const child=spawn(process.execPath,[fileURLToPath(new URL('../bin/kalutx.mjs',import.meta.url)),'review-mr','--image',image,'--no-comments'],{cwd:dir,stdio:'inherit',env:{
+  const cli=process.env.KALUTX_PILOT_CLI || fileURLToPath(new URL('../bin/kalutx.mjs',import.meta.url));
+  const child=spawn(process.execPath,[cli,'review-mr','--image',image,'--no-comments'],{cwd:dir,stdio:'inherit',env:{
     ...process.env,CODEX_HOME:dir,GITHUB_ACTIONS:'true',GITHUB_EVENT_PATH:eventFile,GITHUB_REPOSITORY:'example/repo',GITHUB_RUN_ID:'1',GITHUB_RUN_ATTEMPT:'1',
     KALUT_MCP_URL:'http://127.0.0.1:'+port+'/mcp',KALUT_PROJECT_SECRET:'fixture-project',MODEL_API_KEY:'fixture-model'}});
   const [code]=await once(child,'exit');

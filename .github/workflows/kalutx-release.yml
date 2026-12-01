@@ -73,12 +73,37 @@ jobs:
           docker load -i dist/worker-amd64.tar.gz
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker tag kalutx-tested "$image:$version"
-          docker push "$image:$version"
-          ref="$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$version")"
+          docker push "$image:$version" | tee "$RUNNER_TEMP/kalutx-push.log"
+          digest="$(awk '$2 == "digest:" {print $3}' "$RUNNER_TEMP/kalutx-push.log")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          ref="$image@$digest"
           id="$(docker inspect --format '{{.Id}}' kalutx-tested)"
           checksum="$(sha256sum dist/worker-amd64.tar.gz | cut -d ' ' -f 1)"
           jq -n --arg reference "$ref" --arg id "$id" --arg sha256 "$checksum" '{reference:$reference,id:$id,sha256:$sha256}' > dist/image.json
           upstream="$(jq -r .tag kalutx/upstream.json)"
           gh release create "v$version" --target "$GITHUB_SHA" --title "KalutX $version" --notes "KalutX $version bundles Codex $upstream. Install the CLI tarball with npm. The image manifest identifies the tested Linux x86-64 worker." dist/*
+  install:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_name == 'kalutx'
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify the public installation before updating the major version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version="$(node -p "require('./kalutx/package.json').version")"
+          prefix="$RUNNER_TEMP/customer"
+          npm install --prefix "$prefix" --ignore-scripts --no-audit --no-fund "https://github.com/Kalut-AI/KalutX/releases/download/v$version/kalutx-$version.tgz"
+          "$prefix/node_modules/.bin/kalutx" --version
+          "$prefix/node_modules/.bin/kalutx" review-mr --help
+          worker="$(cd "$prefix" && node --input-type=module -e "import { releasedImage } from './node_modules/kalutx/src/image.mjs'; console.log(await releasedImage(AbortSignal.timeout(480000)))")"
+          KALUTX_PILOT_CLI="$prefix/node_modules/kalutx/bin/kalutx.mjs" node kalutx/tests/container-pilot.mjs "$worker"
           git tag -f "v${version%%.*}" "$GITHUB_SHA"
           git push origin "refs/tags/v${version%%.*}" --force
