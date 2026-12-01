@@ -1,13 +1,23 @@
-# Save as .kalutx/review.toml on the target branch. All settings are optional.
+# Save as .kalutx/review.toml on the target branch. Each reviewer sees the same diff.
+# These model IDs use OpenRouter. Set model_provider in .codex/config.toml for your
+# gateway and use the model IDs it serves. The orchestrator inherits the project model.
+
 [agents.reviewer1.codex]
-model_provider = "company"
-model = "small-review-model"
+model = "openai/gpt-5.4-nano"
 model_reasoning_effort = "low"
 
-[agents.judge]
-instructions_file = ".kalutx/agents/judge.md"
+[agents.reviewer2.codex]
+model = "openai/gpt-5.4-mini"
+model_reasoning_effort = "medium"
+
+[agents.reviewer3.codex]
+model = "openai/gpt-6-luna"
+model_reasoning_effort = "high"
 
 [agents.judge.codex]
-model_provider = "company"
-model = "strong-review-model"
+model = "openai/gpt-6-sol"
 model_reasoning_effort = "high"
+
+# To supply your own prompt, commit the file and enable the role override.
+# [agents.judge]
+# instructions_file = ".kalutx/agents/judge.md"
