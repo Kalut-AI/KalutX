@@ -77,6 +77,8 @@ The order is packaged defaults, user native config, trusted project native confi
 
 ## Review lifecycle
 
+GitHub reviews use the pull request author's numeric user ID and GitHub host for linked-account attribution. The actor who triggers or reruns the workflow is independent of the author.
+
 One attempt freezes the branch diff, policy and schema. Three private, disposable containers inspect the same read-only source. A model groups all candidates and a stronger judge verifies them, including single-reviewer findings. A final editorial pass produces a comment per accepted issue. At each stage the CLI checks that the model used every supplied ID exactly once. A mismatch gets one correction attempt in that stage. A second mismatch stops the review before submission. KalutX validates the output against the job schema, submits once logically, verifies the receipt, and updates comments by finding fingerprint. The source, diff and transcripts stay within the company's runner and approved model environment.
 
 A worker failure retries only that role after five and then fifteen seconds, within the overall deadline. Each retry may incur model charges. Cancellation, a worker timeout, exhausted credits, access denial, a rejected request or a context limit stop retries. Logs distinguish execution, missing output, JSON and schema failures without printing model responses. The worker accepts a single JSON document, optionally enclosed in a Markdown code fence, and validates it before returning it.

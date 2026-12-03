@@ -39,6 +39,8 @@ const server=createServer(async(req,res)=>{
       let data={};
       if(name==='prepare_merge_request_review'){
         assert.equal(args.commit_sha,head);
+        assert.equal(args.owner_git_host,'github.com');
+        assert.equal(args.owner_git_id,1234);
         const q=String.fromCharCode(96);
         const values={provider:'github',external_id:'1',commit_sha:head};
         data={review_job_id:17,status:'in_progress',correlation_key:'private-kalut-correlation',output_schema_version:'1.0',
@@ -95,10 +97,10 @@ try{
   await writeFile(join(dir,'file.txt'),'base\n');git('add','.');git('commit','-qm','base');const base=git('rev-parse','HEAD');
   await writeFile(join(dir,'file.txt'),'head\n');git('commit','-qam','head');head=git('rev-parse','HEAD');
   const eventFile=join(dir,'event.json');
-  await writeFile(eventFile,JSON.stringify({pull_request:{number:1,title:'Fixture',html_url:'https://github.com/example/repo/pull/1',user:{login:'fixture'},base:{sha:base,ref:'main'},head:{sha:head,ref:'branch'}}}));
+  await writeFile(eventFile,JSON.stringify({pull_request:{number:1,title:'Fixture',html_url:'https://github.com/example/repo/pull/1',user:{login:'fixture',id:1234},base:{sha:base,ref:'main'},head:{sha:head,ref:'branch'}}}));
   const cli=process.env.KALUTX_PILOT_CLI || fileURLToPath(new URL('../bin/kalutx.mjs',import.meta.url));
   const child=spawn(process.execPath,[cli,'review-mr','--image',image,'--no-comments'],{cwd:dir,stdio:'inherit',env:{
-    ...process.env,CODEX_HOME:dir,GITHUB_ACTIONS:'true',GITHUB_EVENT_PATH:eventFile,GITHUB_REPOSITORY:'example/repo',GITHUB_RUN_ID:'1',GITHUB_RUN_ATTEMPT:'1',
+    ...process.env,CODEX_HOME:dir,GITHUB_ACTIONS:'true',GITHUB_SERVER_URL:'https://github.com',GITHUB_EVENT_PATH:eventFile,GITHUB_REPOSITORY:'example/repo',GITHUB_RUN_ID:'1',GITHUB_RUN_ATTEMPT:'1',
     KALUT_MCP_URL:'http://127.0.0.1:'+port+'/mcp',KALUT_PROJECT_SECRET:'fixture-project',MODEL_API_KEY:'fixture-model'}});
   const [code]=await once(child,'exit');
   console.log('MCP calls:',tools,'Model calls:',models);
