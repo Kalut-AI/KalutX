@@ -8,7 +8,7 @@ on:
         required: true
     inputs:
       growth_preview:
-        description: Test the pinned growth evidence supervisor with the released worker
+        description: Test the growth supervisor and worker from the same pinned revision
         type: boolean
         default: false
       runner_label:
@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           # Never install the supervisor from the pull request being reviewed.
-          revision=f822c059f228047c61356a6d5383f0ee1009718e
+          revision=d59b76e4a6cae851e3b1b8287f8338d5cf61a028
           source_dir=$(mktemp -d)
           git -C "$source_dir" init --quiet
           git -C "$source_dir" remote add origin https://github.com/Kalut-AI/KalutX.git
@@ -54,8 +54,12 @@ jobs:
           git -C "$source_dir" checkout --quiet --detach "$revision"
           test "$(git -C "$source_dir" rev-parse HEAD)" = "$revision"
           cd "$source_dir/kalutx"
-          archive=$(npm pack --silent --ignore-scripts)
-          npm install --prefix "$RUNNER_TEMP/kalutx-cli" --ignore-scripts --no-audit --no-fund "$PWD/$archive"
+          docker build --quiet --tag "kalutx-growth:$revision" .
+          image=$(docker image inspect "kalutx-growth:$revision" --format '{{.Id}}')
+          echo "KALUTX_IMAGE=$image" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/kalutx-cli/node_modules/.bin"
+          ln -s "$PWD/bin/kalutx.mjs" "$RUNNER_TEMP/kalutx-cli/node_modules/.bin/kalutx"
       - name: Install released CLI
         if: ${{ !inputs.growth_preview }}
         working-directory: ${{ runner.temp }}
