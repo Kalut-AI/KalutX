@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ensure, ReviewError, validate } from './common.mjs';
+import { checkAttribution, growthFields, growthReport, verifiedEvidence } from './growth.mjs';
 
 const str = { type: 'string' };
 const strings = { type: 'array', items: str };
@@ -20,10 +21,15 @@ function decisionSchema(properties) {
   return { ...object(properties), $defs: { responseId: str } };
 }
 export const groupsSchema = decisionSchema({ groups: list(object({ members: list(responseId), reason: str })) });
-function verdictFor(findingSchema) {
+function verdictFor(findingSchema, report = {}) {
+  const accepted = { members: list(responseId), finding: findingSchema };
+  if (findingSchema.properties.root_cause) {
+    accepted.supporting_evidence = list(object({ member: responseId, index: integer }));
+  }
   return decisionSchema({
-    accepted: list(object({ members: list(responseId), finding: findingSchema })),
+    accepted: list(object(accepted)),
     rejected: list(object({ members: list(responseId), reason: str })),
+    ...report,
   });
 }
 export const verdictSchema = verdictFor(finding);
@@ -41,13 +47,13 @@ function frozenRuleCatalog(policy) {
   }
   return rules;
 }
-function citationSchema(ruleIds) {
-  const properties = { ...finding.properties };
+function citationSchema(ruleIds, findingSchema, report) {
+  const properties = { ...findingSchema.properties };
   delete properties.policy_id;
   properties.rule_id = ruleIds.length <= 250
     ? { ...nullable('string'), enum: [...ruleIds, null] }
     : nullable('string');
-  return verdictFor(object(properties));
+  return verdictFor(object(properties), report);
 }
 async function completeDecisions(agent, role, stage, input, schema, requiredIds, readGroups) {
   const allowed = new Set(requiredIds);
@@ -89,14 +95,19 @@ async function completeDecisions(agent, role, stage, input, schema, requiredIds,
 }
 export async function orchestrate({ agent, policy, diff, reference, job, schema }) {
   const context = { policy, diff };
+  const growth = growthFields(schema);
+  const findingSchema = object({ ...finding.properties, ...growth.finding });
+  const reviewerSchema = object({ findings: list(findingSchema), ...growth.report });
   const attempts = await Promise.allSettled([1,2,3].map(async number => {
-    const res = await agent('reviewer' + number, context, candidatesSchema);
-    return validate(candidatesSchema, res, 'Reviewer').findings.map((item, i) =>
-      ({ id: number + '-' + (i + 1), finding: item }));
+    const res = await agent('reviewer' + number, context, reviewerSchema);
+    const { findings, ...report } = validate(reviewerSchema, res, 'Reviewer');
+    return { report, candidates: findings.map((item, i) =>
+      ({ id: number + '-' + (i + 1), finding: item })) };
   }));
   const failed = attempts.find(attempt => attempt.status === 'rejected');
   if (failed) throw failed.reason;
-  const candidates = attempts.flatMap(attempt => attempt.value);
+  const candidates = attempts.flatMap(attempt => attempt.value.candidates);
+  const byId = new Map(candidates.map(c => [c.id, c.finding]));
   const ids = candidates.map(x => x.id);
   const grouped = await completeDecisions(agent, 'orchestrator', 'candidate grouping', {
     ...context, candidates,
@@ -104,13 +115,18 @@ export async function orchestrate({ agent, policy, diff, reference, job, schema 
   }, groupsSchema, ids, output => output.groups.map(group => group.members));
   const rules = frozenRuleCatalog(policy);
   const ruleIds = rules ? [...rules.keys()] : undefined;
+  const judgeSchema = rules ? citationSchema(ruleIds, findingSchema, growth.report)
+    : verdictFor(findingSchema, growth.report);
   const verdict = await completeDecisions(agent, 'judge', 'policy judgment', {
     ...context, candidates, groups: grouped.groups,
+    ...(Object.keys(growth.report).length ? { reviewer_reports: attempts.map(a => a.value.report) } : {}),
     allowed_rule_ids: ruleIds,
     task: 'Verify every candidate. Across accepted and rejected, copy every candidate.id exactly once into members. A merged finding includes all supporting IDs. An empty input needs two empty lists. When allowed_rule_ids is provided, cite an exact listed ID for a policy violation. Use null only for an independently evidenced general code issue. Reject an unsupported policy claim.',
-  }, rules ? citationSchema(ruleIds) : verdictSchema, ids, output => [...output.accepted, ...output.rejected].map(group => group.members));
-  const findings = verdict.accepted.map(({ finding }) => {
-    const { identity, ...result } = finding;
+  }, judgeSchema, ids, output => [...output.accepted, ...output.rejected].map(group => group.members));
+  const findings = verdict.accepted.map(decision => {
+    const { identity, ...result } = decision.finding;
+    checkAttribution(result);
+    result.evidence = verifiedEvidence(decision, byId);
     ensure(identity.trim() && result.location.start_line > 0 && result.location.end_line >= result.location.start_line &&
       result.evidence.some(value => value.trim()), 'Judge supplied an unsupported finding.', 'output_validation_failed');
     if (rules && result.rule_id != null) {
@@ -138,6 +154,7 @@ export async function orchestrate({ agent, policy, diff, reference, job, schema 
   return validate(schema, {
     schema_version: job.output_schema_version, review_run_id: job.review_job_id, merge_request: reference,
     summary: { status, risk_level: risk, text: edits.text },
+    ...growthReport(verdict),
     findings: findings.map((finding, index) => ({ ...finding, ...comments.get(drafts[index].id) })),
   }, 'Kalut result');
 }

@@ -83,6 +83,14 @@ Run `kalutx review-mr` in the CI event environment. Supply `--prepared FILE` to 
 
 The published release includes a Docker worker image archive and its content-addressed image ID. CI verifies the archive and passes the ID via `--image`. The CLI resolves the release manifest, pulls by digest or loads the verified public archive, and runs the exact image ID. Docker access is needed only for the orchestrated review. Docker's read-only root, private temporary filesystem and read-only snapshot isolate each agent. Only the supervisor can access Docker. Grant the supervisor a trusted daemon.
 
+## Growth evidence
+
+The supervisor checks the schema frozen when each review was prepared. New runs can report an issue type, underlying cause and reusable practice. An `introduced` finding needs a concrete explanation of how the change introduced it. Use `pre_existing` or `uncertain` when appropriate. The editor can change the title, description and recommendation only.
+
+The judge reconciles the three reviewers' coverage and independently verifies positive observations. Each positive cites a file and line range and stays separate from issue counts and risk. Empty lists are valid. The supervisor includes only evidence explicitly selected by the judge from members of the accepted group. A reviewer evidence reference uses a candidate ID and a zero-based index. Custom role instructions must respect the supplied schema, including empty arrays where applicable.
+
+Deploy Core before updating the CLI. Older prepared runs omit unsupported fields. The fingerprint remains specific to a finding. Matching topics across reviews belongs to Core.
+
 ## Development
 
 From `kalutx/`, run `npm ci` and `npm test`. Run `sh check-upstream.sh` in a checkout that contains the pinned upstream commit. The release workflow also builds the worker image and tests it with a fixture model gateway. The upstream revision is in [upstream.json](upstream.json). KalutX distributions retain the [Apache license](LICENSE) and [upstream notices](NOTICE).
