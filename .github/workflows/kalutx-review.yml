@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           # Never install the supervisor from the pull request being reviewed.
-          revision=d59b76e4a6cae851e3b1b8287f8338d5cf61a028
+          revision=6c907e6e361893f09a630da6fd444bb721baae83
           source_dir=$(mktemp -d)
           git -C "$source_dir" init --quiet
           git -C "$source_dir" remote add origin https://github.com/Kalut-AI/KalutX.git
