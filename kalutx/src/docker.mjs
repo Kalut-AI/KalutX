@@ -6,6 +6,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { ensure, run, validate, ReviewError } from './common.mjs';
+import { RoleFailure } from './role-result.mjs';
 
 // Feed committed git objects directly into a Docker volume. This also works with a remote
 // Docker daemon and never exposes the supervisor's files, socket or secrets to agents.
@@ -62,14 +63,16 @@ export async function workers(image, head, agents, signal) {
         '--mount','type=volume,src=' + volume + ',dst=/snapshot,readonly','-e',key,
         '--entrypoint','node',image,'/opt/kalutx/src/worker.mjs'];
       active.add(name);
+      const timeout = AbortSignal.timeout(8 * 60 * 1000);
       try {
         const input = JSON.stringify({ ...profile, schema, context });
-        const timeout = AbortSignal.timeout(8 * 60 * 1000);
-        const response = await run('docker',args,{ input, env, signal: AbortSignal.any([signal,timeout]) });
+        const response = await run('docker',args,{ input, env, signal: AbortSignal.any([signal,timeout]), allowFailure:true });
+        if (response.code !== 0) throw new RoleFailure(role, response.code);
         return validate(schema, JSON.parse(response.text), role);
       } catch (error) {
-        if (signal.aborted) throw error;
-        throw new ReviewError(role + ' did not return a valid review. Check provider, model, container and timeout.');
+        if (signal.aborted || error instanceof RoleFailure) throw error;
+        if (timeout.aborted) throw new ReviewError(role + ': worker timed out.', 'timed_out');
+        throw new RoleFailure(role);
       } finally {
         await run('docker',['rm','-f',name],{allowFailure:true});
         active.delete(name);
