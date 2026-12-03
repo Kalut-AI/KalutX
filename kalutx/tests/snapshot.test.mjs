@@ -29,3 +29,29 @@ test('GitLab merged results use the MR head and base, independent of synthetic p
   assert.equal(gitlab.base,base);assert.equal(gitlab.head,head);assert.equal(gitlab.reference.provider,'gitlab');
   assert.equal(gitlab.metadata.merge_request_url,'https://gitlab.example/org/repo/-/merge_requests/88');
 });
+
+test('GitHub binds preparation to the PR author and server, independent of the rerun actor', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'kalutx-author-'));
+  try {
+    const path = join(dir, 'event.json');
+    const env = { GITHUB_ACTIONS:'true', GITHUB_EVENT_PATH:path, GITHUB_ACTOR_ID:'222',
+      GITHUB_SERVER_URL:'https://git.example:8443', GITHUB_REPOSITORY:'org/demo',
+      GITHUB_RUN_ID:'110', GITHUB_RUN_ATTEMPT:'2' };
+    const pr = { number:7, title:'Change', html_url:'https://git.example:8443/org/demo/pull/7',
+      user:{ login:'author', id:111 }, base:{sha:'a'.repeat(40),ref:'main'}, head:{sha:'b'.repeat(40),ref:'feature'} };
+    const save = () => writeFile(path, JSON.stringify({pull_request:pr, sender:{id:222}}));
+    await save();
+    const {metadata, reference} = event(env);
+    assert.equal(metadata.owner_git_host, 'git.example:8443');
+    assert.equal(metadata.owner_git_id, 111);
+    assert.equal(metadata.owner_username, 'author');
+    assert.ok(!('owner_git_id' in reference));
+    assert.throws(() => event({...env,GITHUB_SERVER_URL:'https://github.com'}), /does not match/);
+    for (const id of [undefined, -1, 0, Number.MAX_SAFE_INTEGER + 1]) {
+      pr.user.id = id;
+      await save();
+      const {metadata} = event(env);
+      assert.ok(!('owner_git_id' in metadata || 'owner_git_host' in metadata));
+    }
+  } finally { await rm(dir, {recursive:true,force:true}); }
+});

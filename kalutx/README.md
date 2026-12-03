@@ -77,11 +77,23 @@ The order is packaged defaults, user native config, trusted project native confi
 
 ## Review lifecycle
 
+GitHub reviews use the pull request author's numeric user ID and GitHub host for linked-account attribution. The actor who triggers or reruns the workflow is independent of the author.
+
 One attempt freezes the branch diff, policy and schema. Three private, disposable containers inspect the same read-only source. A model groups all candidates and a stronger judge verifies them, including single-reviewer findings. A final editorial pass produces a comment per accepted issue. At each stage the CLI checks that the model used every supplied ID exactly once. A mismatch gets one correction attempt in that stage. A second mismatch stops the review before submission. KalutX validates the output against the job schema, submits once logically, verifies the receipt, and updates comments by finding fingerprint. The source, diff and transcripts stay within the company's runner and approved model environment.
+
+A worker failure retries only that role after five and then fifteen seconds, within the overall deadline. Each retry may incur model charges. Cancellation, a worker timeout, exhausted credits, access denial, a rejected request or a context limit stop retries. Logs distinguish execution, missing output, JSON and schema failures without printing model responses. The worker accepts a single JSON document, optionally enclosed in a Markdown code fence, and validates it before returning it.
 
 Run `kalutx review-mr` in the CI event environment. Supply `--prepared FILE` to reuse the full JSON result of a trusted MCP preparation. The file contains the job's private correlation key. Use `--no-comments` for a Kalut-only result. Exit codes are 0 for a completed non-blocking review, 2 for changes requested and 1 for an operational failure. High and critical accepted findings request changes. Each role has an eight-minute timeout with one retry inside a 24-minute review budget. A diff exceeding 4 MiB fails explicitly. Reuse the same CI attempt metadata for transient retries.
 
 The published release includes a Docker worker image archive and its content-addressed image ID. CI verifies the archive and passes the ID via `--image`. The CLI resolves the release manifest, pulls by digest or loads the verified public archive, and runs the exact image ID. Docker access is needed only for the orchestrated review. Docker's read-only root, private temporary filesystem and read-only snapshot isolate each agent. Only the supervisor can access Docker. Grant the supervisor a trusted daemon.
+
+## Growth evidence
+
+The supervisor checks the schema frozen when each review was prepared. New runs can report an issue type, underlying cause and reusable practice. An `introduced` finding needs a concrete explanation of how the change introduced it. Use `pre_existing` or `uncertain` when appropriate. The editor can change the title, description and recommendation only.
+
+The judge reconciles the three reviewers' coverage and independently verifies positive observations. Each positive cites a file and line range and stays separate from issue counts and risk. Empty lists are valid. The supervisor includes only evidence explicitly selected by the judge from members of the accepted group. A reviewer evidence reference uses a candidate ID and a zero-based index. Custom role instructions must respect the supplied schema, including empty arrays where applicable.
+
+Deploy Core before updating the CLI. Older prepared runs omit unsupported fields. The fingerprint remains specific to a finding. Matching topics across reviews belongs to Core.
 
 ## Development
 

@@ -1,3 +1,4 @@
+import { runRole } from './role-result.mjs';
 import { parseArgs } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { connect, frozen, receipt, submit } from './mcp.mjs';
@@ -81,12 +82,7 @@ export async function main(argv) {
         const image = values.image || process.env.KALUTX_IMAGE || await releasedImage(controller.signal);
         const workersApi = await workers(image,ev.head,settings.agents,controller.signal);
         try {
-          const agent = async (...args) => {
-            for (let attempt = 0;;attempt++) {
-              try { return await workersApi.agent(...args); }
-              catch (error) { if (attempt || controller.signal.aborted) throw error; }
-            }
-          };
+          const agent = (...args) => runRole(workersApi.agent, controller.signal, args);
           return await orchestrate({ agent, ...bundle, diff, reference:ev.reference, job });
         } finally { await workersApi.clean(); }
       },

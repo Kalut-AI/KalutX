@@ -7,6 +7,10 @@ on:
       MODEL_API_KEY:
         required: true
     inputs:
+      growth_preview:
+        description: Test the growth supervisor and worker from the same pinned revision
+        type: boolean
+        default: false
       runner_label:
         description: Linux x86-64 runner label with Docker and access to the Kalut MCP endpoint
         type: string
@@ -34,7 +38,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install pinned growth preview
+        if: inputs.growth_preview
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never install the supervisor from the pull request being reviewed.
+          revision=460c04366d8d78272326ae6f8e89c11010ded7d0
+          source_dir=$(mktemp -d)
+          git -C "$source_dir" init --quiet
+          git -C "$source_dir" remote add origin https://github.com/Kalut-AI/KalutX.git
+          git -C "$source_dir" sparse-checkout set kalutx
+          git -C "$source_dir" fetch --quiet --filter=blob:none --depth=1 origin "$revision"
+          git -C "$source_dir" checkout --quiet --detach "$revision"
+          test "$(git -C "$source_dir" rev-parse HEAD)" = "$revision"
+          cd "$source_dir/kalutx"
+          docker build --quiet --tag "kalutx-growth:$revision" .
+          image=$(docker image inspect "kalutx-growth:$revision" --format '{{.Id}}')
+          echo "KALUTX_IMAGE=$image" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/kalutx-cli/node_modules/.bin"
+          ln -s "$PWD/bin/kalutx.mjs" "$RUNNER_TEMP/kalutx-cli/node_modules/.bin/kalutx"
       - name: Install released CLI
+        if: ${{ !inputs.growth_preview }}
         working-directory: ${{ runner.temp }}
         run: npm install --prefix "$RUNNER_TEMP/kalutx-cli" --ignore-scripts --no-audit --no-fund https://github.com/Kalut-AI/KalutX/releases/download/v1.0.3/kalutx-1.0.3.tgz
       - name: Review the pinned change
